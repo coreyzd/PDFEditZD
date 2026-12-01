@@ -77,6 +77,10 @@ public:
   void editAnnotation(int page, int index);
   void deleteAnnotation(int page, int index);
   void moveAnnotation(int page, int index, double dx, double dy);
+  // The same by an arrow key. A run of nudges of one comment, with nothing else done to the
+  // document in between, is one undo step: only the first takes a snapshot (a held key would
+  // otherwise fill the undo history with copies of the document, and wait for each).
+  void nudgeAnnotation(int page, int index, double dx, double dy);
   void resizeAnnotation(int page, int index, const pdfz::RectF& rect);
   // A line's ends, or a callout's leader or box, as `a` has them now.
   void reshapeAnnotation(int page, int index, pdfz::Annotation a);
@@ -156,6 +160,14 @@ private:
   std::shared_ptr<pdfz::Document> doc_;
   QString path_;
   pdfz::EditHistory history_;
+  // The comment last nudged by an arrow key, and the history's revision() just after: the next
+  // nudge of it joins that undo step while the revision is still the same.
+  struct Nudged {
+    int page = -1;
+    int index = -1;
+    std::uint64_t revision = 0;
+  };
+  Nudged nudged_;
   PageRenderer* renderer_;
   TextCache textCache_;
   AnnotationCache annots_;

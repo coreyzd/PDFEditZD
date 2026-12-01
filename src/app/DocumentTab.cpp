@@ -47,6 +47,7 @@ DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
   connect(view_, &DocumentView::annotationCreated, this, &DocumentTab::addAnnotation, Qt::QueuedConnection);
   connect(view_, &DocumentView::stampCreated, this, &DocumentTab::addStamp);
   connect(view_, &DocumentView::annotationMoved, this, &DocumentTab::moveAnnotation);
+  connect(view_, &DocumentView::annotationNudged, this, &DocumentTab::nudgeAnnotation);
   connect(view_, &DocumentView::annotationResized, this, &DocumentTab::resizeAnnotation);
   connect(view_, &DocumentView::annotationReshaped, this, &DocumentTab::reshapeAnnotation);
   connect(view_, &DocumentView::annotationEditRequested, this, &DocumentTab::editAnnotation);
@@ -475,6 +476,25 @@ void DocumentTab::moveAnnotation(int page, int index, double dx, double dy) {
   if (!a) return;
   applyEdit(tr("Move %1").arg(kindLabel(*a)), page, Scope::Annotations,
             [&](pdfz::Document& d) { return d.moveAnnotation(page, index, dx, dy); });
+  view_->selectAnnotation(page, index, false);
+}
+
+void DocumentTab::nudgeAnnotation(int page, int index, double dx, double dy) {
+  if (!doc_) return;
+  finishTextEditing();
+  const pdfz::Annotation* a = annotation(page, index);
+  if (!a) return;
+  // The step before this one was a nudge of the same comment, and nothing has happened to the
+  // history since: this goes into that step.
+  if (nudged_.page == page && nudged_.index == index && nudged_.revision == history_.revision() &&
+      history_.canUndo()) {
+    if (doc_->moveAnnotation(page, index, dx, dy)) refresh(Scope::Annotations, page, page);
+    return;
+  }
+  nudged_ = {};
+  if (applyEdit(tr("Move %1").arg(kindLabel(*a)), page, Scope::Annotations,
+                [&](pdfz::Document& d) { return d.moveAnnotation(page, index, dx, dy); }))
+    nudged_ = {page, index, history_.revision()};
   view_->selectAnnotation(page, index, false);
 }
 

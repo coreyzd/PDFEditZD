@@ -17,6 +17,7 @@ void EditHistory::push(Snapshot before, std::string label) {
   redo_.clear();
   undo_.push_back({std::move(before), std::move(label)});
   ++position_;
+  ++revision_;
   trim();
 }
 
@@ -43,6 +44,7 @@ EditHistory::Restored EditHistory::move(std::deque<Step>& from, std::deque<Step>
   to.push_back({std::move(now), std::move(from.back().label)});
   from.pop_back();
   position_ += direction;
+  ++revision_;
   trim();
   return r;
 }
@@ -75,6 +77,7 @@ void EditHistory::clear() {
   redo_.clear();
   position_ = 0;
   cleanPosition_ = 0;
+  ++revision_;
 }
 
 }  // namespace pdfz

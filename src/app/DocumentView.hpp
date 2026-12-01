@@ -39,7 +39,8 @@ class DocumentView : public QAbstractScrollArea {
   Q_OBJECT
 public:
   enum class FitMode { None, Width, Page };
-  // Select: click a comment to select it (and drag to move it), drag over text to select it,
+  // Select: click a comment to select it (and drag to move it, or use the arrow keys), drag
+  // over text to select it,
   // drag anywhere else to move the pages. Hand: dragging always moves the pages. Markup: the
   // markup tool set with setMarkupTool(). Place: a click puts down the stamp given to
   // startPlacing() (a signature), then it's back to Select. Edit: Edit PDF, the page's own
@@ -187,6 +188,8 @@ signals:
   void annotationCreated(int page, const pdfz::Annotation& annotation);
   void stampCreated(int page, const pdfz::Annotation& stamp, const pdfz::StampDrawing& drawing);
   void annotationMoved(int page, int index, double dx, double dy);  // display points
+  // The same by an arrow key: a point, or ten with Shift.
+  void annotationNudged(int page, int index, double dx, double dy);
   void annotationResized(int page, int index, const pdfz::RectF& rect);
   // A line's or an arrow's end dragged, a callout's tip or knee, or its box moved: `a` is how
   // it is now.
@@ -287,6 +290,9 @@ private:
   // (top, right, bottom, left; not for stamps, which keep their shape). -1 for none.
   int resizeHandleUnder(QPointF viewportPos) const;
   pdfz::RectF resizedBounds() const;  // the selected comment's rect as the handle's drag has it
+  // An arrow key moves the selected comment (a stamp, a signature, a text box...) by this
+  // much, as far as the page's edge. False if there's none that can be moved.
+  bool nudgeSelectedAnnotation(double dx, double dy);
   // Its point handles (display points): a line's or an arrow's two ends, a callout's tip and
   // knee. Empty for other kinds.
   std::vector<pdfz::PointF> pointHandles(const pdfz::Annotation& a) const;

@@ -517,8 +517,9 @@ void DocumentView::keyPressEvent(QKeyEvent* e) {
     viewport()->update();
   }
   const bool noHScroll = horizontalScrollBar()->maximum() == 0;
-  // Edit PDF: the arrow keys move the selection a point (Shift: ten).
-  if (tool_ == Tool::Edit && contentPage_ >= 0 && !(e->modifiers() & (Qt::ControlModifier | Qt::AltModifier))) {
+  // The arrow keys move what's selected a point (Shift: ten): Edit PDF's selection, or the
+  // selected comment (a stamp, a signature, a text box, something placed with Fill & Sign).
+  if (!(e->modifiers() & (Qt::ControlModifier | Qt::AltModifier))) {
     const double step = (e->modifiers() & Qt::ShiftModifier) ? 10 : 1;
     double dx = 0, dy = 0;
     switch (e->key()) {
@@ -529,9 +530,15 @@ void DocumentView::keyPressEvent(QKeyEvent* e) {
       default: break;
     }
     if (dx != 0 || dy != 0) {
-      transformContentSelection(pdfz::Affine::translate(dx, dy), tr("Move"));
-      e->accept();
-      return;
+      if (tool_ == Tool::Edit && contentPage_ >= 0) {
+        transformContentSelection(pdfz::Affine::translate(dx, dy), tr("Move"));
+        e->accept();
+        return;
+      }
+      if (nudgeSelectedAnnotation(dx, dy)) {
+        e->accept();
+        return;
+      }
     }
   }
   switch (e->key()) {
@@ -1228,6 +1235,21 @@ const pdfz::Annotation* DocumentView::selected() const {
 pdfz::RectF DocumentView::selectedBounds() const {
   const pdfz::Annotation* a = selected();
   return a ? boundsOf(*a) : pdfz::RectF{};
+}
+
+bool DocumentView::nudgeSelectedAnnotation(double dx, double dy) {
+  const pdfz::Annotation* a = selected();
+  if (!a || !canMove(*a) || !renderer_->document()) return false;
+  if (drag_ != Drag::None) return true;  // the mouse has it: the key does nothing
+  // Not off the page (one that's partly off it already can still come back).
+  const pdfz::SizeF s = renderer_->document()->pageSize(selPage_);
+  const pdfz::RectF b = boundsOf(*a).normalized();
+  if (dx < 0) dx = std::max(dx, std::min(0.0, -b.left));
+  if (dx > 0) dx = std::min(dx, std::max(0.0, s.width - b.right));
+  if (dy < 0) dy = std::max(dy, std::min(0.0, -b.top));
+  if (dy > 0) dy = std::min(dy, std::max(0.0, s.height - b.bottom));
+  if (dx != 0 || dy != 0) emit annotationNudged(selPage_, selIndex_, dx, dy);
+  return true;
 }
 
 pdfz::RectF DocumentView::resizedBounds() const {

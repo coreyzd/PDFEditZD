@@ -51,13 +51,23 @@ public:
 
   void clear();
   // The document now matches the file on disk (just opened, or saved).
-  void markClean() { cleanPosition_ = position_; }
+  void markClean() {
+    cleanPosition_ = position_;
+    ++revision_;
+  }
   // True while the document differs from the file on disk, through any undo and redo.
   bool isModified() const { return position_ != cleanPosition_; }
 
   std::size_t bytesUsed() const;
   std::size_t undoCount() const { return undo_.size(); }
   std::size_t redoCount() const { return redo_.size(); }
+
+  // A number that changes whenever a step is pushed, undone or redone, the history is cleared
+  // or the document is marked clean. While it stays the same, the newest undo step is still the
+  // one pushed last and still the way back from the document as it is: a further small change
+  // of the same kind (the next nudge of a comment by an arrow key) can then go in without a
+  // step of its own, and that one step undoes them all.
+  std::uint64_t revision() const { return revision_; }
 
 private:
   struct Step {
@@ -74,6 +84,7 @@ private:
   // last matched its file; -1 once that state can no longer be reached.
   long long position_ = 0;
   long long cleanPosition_ = 0;
+  std::uint64_t revision_ = 0;
 };
 
 }  // namespace pdfz

@@ -37,6 +37,37 @@ void edit(EditHistory& h, Document& doc, const char* label, int page, F&& change
 
 }  // namespace
 
+TEST_CASE("the revision changes with every step, undo, redo, save and clear") {
+  auto doc = numbered(3);
+  EditHistory h;
+  const auto r0 = h.revision();
+  edit(h, *doc, "Delete Page", 0, [](Document& d) { return d.deletePage(0); });
+  const auto r1 = h.revision();
+  CHECK(r1 != r0);
+  // Looking doesn't change it: a change that joins the newest step relies on that.
+  CHECK(h.canUndo());
+  CHECK(h.undoLabel() == "Delete Page");
+  CHECK(h.isModified());
+  CHECK(h.bytesUsed() > 0);
+  CHECK(h.revision() == r1);
+
+  h.markClean();  // saved: what comes next must be a step of its own, or it wouldn't show as unsaved
+  const auto r2 = h.revision();
+  CHECK(r2 != r1);
+
+  auto back = h.undo(*doc, 0);
+  REQUIRE(back.document);
+  const auto r3 = h.revision();
+  CHECK(r3 != r2);
+  auto again = h.redo(*back.document, 0);
+  REQUIRE(again.document);
+  const auto r4 = h.revision();
+  CHECK(r4 != r3);
+
+  h.clear();
+  CHECK(h.revision() != r4);
+}
+
 TEST_CASE("an unedited document's snapshot is the bytes it was opened from") {
   auto doc = numbered(2);
   auto a = doc->snapshot();
