@@ -23,6 +23,7 @@ add_executable(pdfeditzd
   InlineTextEdit.cpp
   Markup.cpp
   Forms.cpp
+  Links.cpp
   Signatures.cpp
   Stamps.cpp
   Fonts.cpp

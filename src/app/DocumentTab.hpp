@@ -5,6 +5,7 @@
 
 #include "ContentEdit.hpp"
 #include "Forms.hpp"
+#include "Links.hpp"
 #include "Markup.hpp"
 #include "TextSearch.hpp"
 
@@ -81,6 +82,9 @@ public:
   // document in between, is one undo step: only the first takes a snapshot (a held key would
   // otherwise fill the undo history with copies of the document, and wait for each).
   void nudgeAnnotation(int page, int index, double dx, double dy);
+  // A link was clicked: to its place in the document; or, to the web or an email, once the
+  // warning (or an answer remembered from it) allows; never to a file or a program.
+  void followLink(pdfz::Document::Link link);
   void resizeAnnotation(int page, int index, const pdfz::RectF& rect);
   // A line's ends, or a callout's leader or box, as `a` has them now.
   void reshapeAnnotation(int page, int index, pdfz::Annotation a);
@@ -172,6 +176,7 @@ private:
   TextCache textCache_;
   AnnotationCache annots_;
   FieldCache fields_;
+  LinkCache links_;
   ContentCache content_;
   TextSearch* search_;
   DocumentView* view_;

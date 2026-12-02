@@ -23,6 +23,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QRegularExpression>
 #include <QStackedLayout>
 
 #include <algorithm>
@@ -32,7 +33,7 @@
 DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
   renderer_ = new PageRenderer(this);
   search_ = new TextSearch(this);
-  view_ = new DocumentView(renderer_, &textCache_, search_, &annots_, &fields_, &content_, this);
+  view_ = new DocumentView(renderer_, &textCache_, search_, &annots_, &fields_, &links_, &content_, this);
   organizer_ = new PageOrganizer(renderer_, this);
   stack_ = new QStackedLayout(this);
   stack_->setContentsMargins(0, 0, 0, 0);
@@ -48,6 +49,7 @@ DocumentTab::DocumentTab(QWidget* parent) : QWidget(parent) {
   connect(view_, &DocumentView::stampCreated, this, &DocumentTab::addStamp);
   connect(view_, &DocumentView::annotationMoved, this, &DocumentTab::moveAnnotation);
   connect(view_, &DocumentView::annotationNudged, this, &DocumentTab::nudgeAnnotation);
+  connect(view_, &DocumentView::linkActivated, this, &DocumentTab::followLink);
   connect(view_, &DocumentView::annotationResized, this, &DocumentTab::resizeAnnotation);
   connect(view_, &DocumentView::annotationReshaped, this, &DocumentTab::reshapeAnnotation);
   connect(view_, &DocumentView::annotationEditRequested, this, &DocumentTab::editAnnotation);
@@ -95,6 +97,7 @@ void DocumentTab::setDocument(std::shared_ptr<pdfz::Document> doc, const QString
   textCache_.setDocument(doc_);
   annots_.setDocument(doc_);
   fields_.setDocument(doc_);
+  links_.setDocument(doc_);
   content_.setDocument(doc_);
   view_->clearContentSelection();
   renderer_->setDocument(doc_);
@@ -199,6 +202,7 @@ void DocumentTab::refresh(Scope scope, int page, int pageToShow, bool keepView) 
   if (scope == Scope::Content) {
     content_.invalidate(page);
     textCache_.invalidate(page);
+    links_.invalidate(page);  // (addresses written in the text count as links)
     search_->clear();
     renderer_->invalidatePage(page);
     thumbs_->pageChanged(page);
@@ -229,6 +233,7 @@ void DocumentTab::refreshPages(int pageToShow, bool keepView, bool rearranged) {
   textCache_.setDocument(doc_);
   annots_.setDocument(doc_);
   fields_.setDocument(doc_);
+  links_.setDocument(doc_);
   content_.setDocument(doc_);
   if (!rearranged) renderer_->invalidate();
   thumbs_->documentChanged();
@@ -496,6 +501,29 @@ void DocumentTab::nudgeAnnotation(int page, int index, double dx, double dy) {
                 [&](pdfz::Document& d) { return d.moveAnnotation(page, index, dx, dy); }))
     nudged_ = {page, index, history_.revision()};
   view_->selectAnnotation(page, index, false);
+}
+
+void DocumentTab::followLink(pdfz::Document::Link link) {
+  using Kind = pdfz::Document::Link::Kind;
+  if (!doc_) return;
+  switch (link.kind) {
+    case Kind::GoTo:
+      if (link.page < 0 || link.page >= doc_->pageCount()) return;
+      if (link.top >= 0) view_->goToPoint(link.page, link.top);
+      else view_->goToPage(link.page);
+      return;
+    case Kind::File: {
+      // Its name alone, whichever way the path's slashes go.
+      const QString name = QString::fromStdString(link.file).section(QRegularExpression(QStringLiteral("[/\\\\]")), -1);
+      emit statusMessage(tr("This link opens another file (%1). PDFEditZD doesn't follow links to files.").arg(name.left(80)), 6000);
+      return;
+    }
+    case Kind::Uri: {
+      const QString said = followAddress(window(), QString::fromStdString(link.uri));
+      if (!said.isEmpty()) emit statusMessage(said, 5000);
+      return;
+    }
+  }
 }
 
 void DocumentTab::resizeAnnotation(int page, int index, const pdfz::RectF& rect) {

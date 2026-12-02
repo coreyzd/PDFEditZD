@@ -273,6 +273,27 @@ public:
   };
   std::vector<Bookmark> bookmarks() const;
 
+  // What a click on a page can follow: its link annotations, and web and email addresses
+  // written out in its text (as PDFium recognizes them), each with where it is on the page.
+  // Links later in the list lie over earlier ones (the text's addresses come first). A link
+  // over several lines is one entry per line. Links that run a script or a named command
+  // aren't listed; hidden ones neither.
+  struct Link {
+    enum class Kind {
+      Uri,   // an address (`uri`), as the file has it: not checked in any way
+      GoTo,  // a place in this document (`page`, `top`)
+      File,  // another file, to open or to run (`file`): listed so a click can say why not
+    };
+    Kind kind = Kind::Uri;
+    RectF rect;             // display points
+    std::string uri;        // UTF-8
+    std::string file;       // UTF-8
+    int page = -1;
+    double top = -1;        // display points from the page's top; -1 for the top
+    bool fromText = false;  // an address in the text, not a link annotation
+  };
+  std::vector<Link> links(int page) const;
+
   // Files attached to the document (its embedded files).
   struct Attachment {
     std::string name;         // the file name, UTF-8

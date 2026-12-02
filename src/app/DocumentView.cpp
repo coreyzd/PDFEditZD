@@ -90,9 +90,9 @@ pdfz::Annotation newCallout(const MarkupStyle& style, pdfz::PointF tip, pdfz::Po
 }  // namespace
 
 DocumentView::DocumentView(PageRenderer* renderer, TextCache* text, TextSearch* search, AnnotationCache* annots,
-                           FieldCache* fields, ContentCache* content, QWidget* parent)
+                           FieldCache* fields, LinkCache* links, ContentCache* content, QWidget* parent)
     : QAbstractScrollArea(parent), renderer_(renderer), text_(text), search_(search), annots_(annots), fields_(fields),
-      content_(content) {
+      links_(links), content_(content) {
   // Always shown, so fitting the width never makes it appear and change the width again.
   setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
   setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
@@ -177,6 +177,7 @@ void DocumentView::updateScrollBars() {
 
 void DocumentView::documentChanged(bool keepPosition) {
   const int keepPage = currentPage_;
+  pressedLinkPage_ = -1;
   double keepOffset = 0;  // how far into the current page the view's top was
   if (keepPosition && keepPage < int(pageRects_.size()))
     keepOffset = (verticalScrollBar()->value() - pageRects_[keepPage].top()) / pageRects_[keepPage].height();
@@ -615,6 +616,7 @@ bool isDragTool(MarkupTool t) {
 void DocumentView::mousePressEvent(QMouseEvent* e) {
   const QPointF pos = e->position();
   const bool left = e->button() == Qt::LeftButton;
+  pressedLinkPage_ = -1;
   // A side of the box being typed in (Edit PDF): it's made wider or narrower, the text wrapping
   // again in it, and the typing goes on.
   if (left && contentEditor_) {
@@ -700,6 +702,14 @@ void DocumentView::mousePressEvent(QMouseEvent* e) {
     }
     setFieldFocus(-1, -1);
   }
+
+  // On a link: let go where it went down, the button follows it (mouseReleaseEvent). The
+  // press does what it would anyway, so text under a link can still be selected by dragging
+  // and the pages moved by one.
+  if (left && !(e->modifiers() & Qt::ShiftModifier) && linkUnder(pos, pressedLinkPage_, pressedLink_))
+    linkPressPos_ = pos.toPoint();
+  else
+    pressedLinkPage_ = -1;
 
   const bool selectsText = tool_ == Tool::Select || (tool_ == Tool::Markup && isTextMarkupTool(markupTool_));
   if (left && selectsText) {
@@ -904,6 +914,24 @@ void DocumentView::mouseMoveEvent(QMouseEvent* e) {
 }
 
 void DocumentView::mouseReleaseEvent(QMouseEvent* e) {
+  // A click on a link: the button let go on the link it went down on, without a drag.
+  if (e->button() == Qt::LeftButton && pressedLinkPage_ >= 0) {
+    const int linkPage = pressedLinkPage_, linkPos = pressedLink_;
+    pressedLinkPage_ = -1;
+    int page, listPos;
+    const bool stayed = (e->position().toPoint() - linkPressPos_).manhattanLength() < QApplication::startDragDistance();
+    if (stayed && drag_ == Drag::None && !hasSelection() && linkUnder(e->position(), page, listPos) && page == linkPage &&
+        listPos == linkPos) {
+      const pdfz::Document::Link link = (*links_->get(page))[std::size_t(listPos)];  // a copy: following it may change the page
+      selecting_ = false;
+      autoScroll_.stop();
+      panning_ = false;
+      updateHoverCursor(e->position());
+      e->accept();
+      emit linkActivated(link);
+      return;
+    }
+  }
   if (drag_ != Drag::None && e->button() == Qt::LeftButton) {
     const bool reshape = dragMoved_ && reshaping();
     const pdfz::Annotation shape = reshape ? reshaped() : pdfz::Annotation{};
@@ -1102,6 +1130,8 @@ void DocumentView::updateHoverCursor(QPointF pos) {
   }
   int page, listPos;
   const bool onAnnot = tool_ != Tool::Hand && annotationUnder(pos, page, listPos);
+  int linkPage, linkPos;
+  const bool onLink = linkUnder(pos, linkPage, linkPos);
   if (onAnnot) {
     const pdfz::Annotation& a = (*annots_->get(page))[std::size_t(listPos)];
     // Hovering a comment shows its text, as a note's pop-up would.
@@ -1117,7 +1147,7 @@ void DocumentView::updateHoverCursor(QPointF pos) {
       viewport()->setCursor(canMove(a) ? Qt::SizeAllCursor : Qt::PointingHandCursor);
       return;
     }
-  } else {
+  } else if (!onLink) {  // (hiding first would take a link's tip away again: the same text isn't shown anew)
     QToolTip::hideText();
   }
   if (tool_ == Tool::Place) {
@@ -1139,6 +1169,14 @@ void DocumentView::updateHoverCursor(QPointF pos) {
       if (!tip.isEmpty()) QToolTip::showText(viewport()->mapToGlobal(pos.toPoint()), tip.toHtmlEscaped(), viewport());
       return;
     }
+  }
+  // A link: the hand that clicks, and where it goes.
+  if (onLink) {
+    viewport()->setCursor(Qt::PointingHandCursor);
+    const QString tip = linkTip((*links_->get(linkPage))[std::size_t(linkPos)]);
+    QToolTip::showText(viewport()->mapToGlobal(pos.toPoint()), QStringLiteral("<p style='white-space:pre'>%1</p>").arg(tip.toHtmlEscaped()),
+                       viewport());  // (on one line, and never read as markup)
+    return;
   }
   if (tool_ == Tool::Select && overText(pos)) viewport()->setCursor(Qt::IBeamCursor);
   else viewport()->setCursor(Qt::OpenHandCursor);
@@ -2359,6 +2397,26 @@ bool DocumentView::fieldUnder(QPointF vp, int& page, int& listPos) const {
   if (!pagePointAt(vp, page, pt, false)) return false;
   listPos = fieldAt(*fields_->get(page), pt.x(), pt.y());
   return listPos >= 0;
+}
+
+bool DocumentView::linkUnder(QPointF vp, int& page, int& listPos) const {
+  page = listPos = -1;
+  if (tool_ != Tool::Select && tool_ != Tool::Hand) return false;
+  QPointF pt;
+  if (!pagePointAt(vp, page, pt, false)) return false;
+  listPos = ::linkAt(*links_->get(page), pt.x(), pt.y());
+  if (listPos < 0) return false;
+  // What's over it gets the click instead.
+  int otherPage, otherPos;
+  if (tool_ == Tool::Select && (annotationUnder(vp, otherPage, otherPos) || fieldUnder(vp, otherPage, otherPos))) return false;
+  return true;
+}
+
+bool DocumentView::linkAt(QPoint viewportPos, pdfz::Document::Link& link) const {
+  int page, listPos;
+  if (!linkUnder(viewportPos, page, listPos)) return false;
+  link = (*links_->get(page))[std::size_t(listPos)];
+  return true;
 }
 
 const pdfz::FormField* DocumentView::focusedField() const {

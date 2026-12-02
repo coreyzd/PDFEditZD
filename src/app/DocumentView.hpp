@@ -8,6 +8,7 @@
 
 #include "ContentEdit.hpp"
 #include "Forms.hpp"
+#include "Links.hpp"
 #include "Markup.hpp"
 
 #include "core/annotations.hpp"
@@ -40,7 +41,7 @@ class DocumentView : public QAbstractScrollArea {
 public:
   enum class FitMode { None, Width, Page };
   // Select: click a comment to select it (and drag to move it, or use the arrow keys), drag
-  // over text to select it,
+  // over text to select it, click a link to follow it (Hand does that too),
   // drag anywhere else to move the pages. Hand: dragging always moves the pages. Markup: the
   // markup tool set with setMarkupTool(). Place: a click puts down the stamp given to
   // startPlacing() (a signature), then it's back to Select. Edit: Edit PDF, the page's own
@@ -48,7 +49,7 @@ public:
   enum class Tool { Select, Hand, Markup, Place, Edit };
 
   DocumentView(PageRenderer* renderer, TextCache* text, TextSearch* search, AnnotationCache* annots,
-               FieldCache* fields, ContentCache* content, QWidget* parent = nullptr);
+               FieldCache* fields, LinkCache* links, ContentCache* content, QWidget* parent = nullptr);
 
   // The document (or its pages) changed: lay it out again, keeping the current page in view
   // when `keepPosition` is set, otherwise starting at the top.
@@ -60,6 +61,8 @@ public:
   void goToPoint(int page, double top);
   // Whether any of the page is in view.
   bool isPageVisible(int page) const;
+  // The link at a point of the viewport, if a click there would follow one.
+  bool linkAt(QPoint viewportPos, pdfz::Document::Link& link) const;
 
   // 1.0 is actual size: a 1-inch line is an inch long at the screen's logical DPI.
   double zoom() const { return zoom_; }
@@ -213,6 +216,8 @@ signals:
   void fieldChoiceRequested(int page, int index, int option);
   // A click on a signature field: sign there.
   void signatureFieldClicked(int page, const pdfz::RectF& rect);
+  // A link was clicked (with Select or Hand; not one under a comment or a form field).
+  void linkActivated(const pdfz::Document::Link& link);
   // Edit PDF.
   void contentSelectionChanged();
   void contentTransformed(int page, const std::vector<int>& objects, const pdfz::Affine& m, const QString& label);
@@ -313,6 +318,9 @@ private:
   void fitEditorHeight();  // and, for text typed on a form, its width
   // Form fields.
   bool fieldUnder(QPointF viewportPos, int& page, int& listPos) const;
+  // The link a click here would follow: none with another tool than Select or Hand, or where
+  // a comment (Select) or a form field is over it.
+  bool linkUnder(QPointF viewportPos, int& page, int& listPos) const;
   void activateField(int page, const pdfz::FormField& f);  // what a click (or Space) does
   void startFieldEdit(int page, const pdfz::FormField& f);
   void showChoices(int page, const pdfz::FormField& f);
@@ -378,6 +386,10 @@ private:
   QTimer requestTimer_;
   bool panning_ = false;
   QPoint panLast_;
+  // The link the button went down on, and where: let go there, it's followed.
+  int pressedLinkPage_ = -1;
+  int pressedLink_ = -1;
+  QPoint linkPressPos_;
   // The text box being typed in.
   InlineTextEdit* editor_ = nullptr;
   int editPage_ = -1;
@@ -396,6 +408,7 @@ private:
   QPointF hoverPoint_;  // on hoverPage_, in display points
   // Form fields.
   FieldCache* fields_;
+  LinkCache* links_;
   bool highlightFields_ = true;
   bool commentTips_ = true;
   QWidget* fieldEditor_ = nullptr;  // FieldLineEdit or InlineTextEdit

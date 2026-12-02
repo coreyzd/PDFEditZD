@@ -128,6 +128,14 @@ int main(int argc, char** argv) {
       std::printf("        Field %-9s %s = %s%s\n", types[int(f.type)], f.name.c_str(), value.c_str(),
                   f.readOnly ? " (read-only)" : "");
     }
+    for (const pdfz::Document::Link& l : doc->links(i)) {
+      using Kind = pdfz::Document::Link::Kind;
+      const std::string to = l.kind == Kind::GoTo   ? "page " + std::to_string(l.page + 1)
+                             : l.kind == Kind::File ? "file " + l.file
+                                                    : l.uri;
+      std::printf("        Link       at %.0f,%.0f %.0fx%.0f  %s%s\n", l.rect.left, l.rect.top, l.rect.width(), l.rect.height(),
+                  to.substr(0, 100).c_str(), l.fromText ? " (in the text)" : "");
+    }
   }
   return 0;
 }

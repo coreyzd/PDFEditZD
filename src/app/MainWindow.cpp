@@ -1049,6 +1049,9 @@ void MainWindow::createMenus() {
   edit->addAction(addImageAct_);
   arrangeMenu_ = edit->addMenu(tr("A&rrange"));
   for (QAction* a : arrangeActs_) arrangeMenu_->addAction(a);
+  edit->addSeparator();
+  // The answers remembered from the warning shown before a link is opened.
+  edit->addAction(tr("Allowed and &Blocked Sites…"), this, [this] { showRememberedSites(this); });
 
   QMenu* comment = menuBar()->addMenu(tr("&Comment"));
   for (int i = 0; i < kCommentToolCount; ++i) comment->addAction(markupActs_[std::size_t(i)]);
@@ -2543,6 +2546,15 @@ void MainWindow::showViewMenu(DocumentTab* t, const QPoint& globalPos, int page,
     menu.addAction(a && a->kind == pdfz::AnnotKind::Stamp ? tr("Delete") : tr("Delete Comment"), this,
                    [=] { t->deleteAnnotation(page, annotIndex); });
   } else {
+    // On a link: follow it (the same as a click), or take its address to look at first.
+    if (pdfz::Document::Link link; t->view()->linkAt(t->view()->viewport()->mapFromGlobal(globalPos), link)) {
+      menu.addAction(link.kind == pdfz::Document::Link::Kind::GoTo ? tr("Go to Page %1").arg(link.page + 1) : tr("Open Link"), this,
+                     [t, link] { t->followLink(link); });
+      if (link.kind == pdfz::Document::Link::Kind::Uri)
+        menu.addAction(tr("Copy Link Address"), this,
+                       [link] { QApplication::clipboard()->setText(QString::fromStdString(link.uri)); });
+      menu.addSeparator();
+    }
     menu.addAction(copyAct_);
     if (DocumentTab::hasAnnotationsToPaste()) menu.addAction(pasteAct_);  // a copied stamp or comment
     menu.addSeparator();
