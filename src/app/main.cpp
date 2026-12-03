@@ -19,6 +19,13 @@
 #include <cstdio>
 #include <mutex>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 
 // The app has no console on Windows, so Qt's warnings (printing problems among them) go to
@@ -79,6 +86,12 @@ int main(int argc, char** argv) {
   // Settings in a plain file (%APPDATA%\PDFEditZD\PDFEditZD.ini, ~/.config/PDFEditZD/...),
   // not the registry.
   QSettings::setDefaultFormat(QSettings::IniFormat);
+#ifdef Q_OS_WIN
+  // Held for as long as this copy runs. Setup and the uninstaller look for it (AppMutex in
+  // installer/PDFEditZD.iss) and ask for PDFEditZD to be closed before they replace or remove
+  // its files. Windows lets go of it when the program ends.
+  CreateMutexW(nullptr, FALSE, L"PDFEditZD-Running");
+#endif
   startLog();
 
   QCommandLineParser args;

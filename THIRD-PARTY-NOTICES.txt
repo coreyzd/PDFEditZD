@@ -1,0 +1,75 @@
+PDFEditZD: third-party software
+===============================
+
+PDFEditZD itself is licensed under the GNU General Public License, version 3 only (see
+LICENSE). Its source code: https://github.com/coreyzd/PDFEditZD
+
+The Windows package also holds the software below, each under its own license. The license
+texts are in the licenses folder next to this file, one folder per package.
+
+PDFium (the PDF engine, pdfium.dll)
+  BSD-3-Clause and Apache-2.0. Built by the pdfium-binaries project (MIT):
+  https://github.com/bblanchon/pdfium-binaries
+  Source: https://pdfium.googlesource.com/pdfium/
+  PDFium includes Abseil, Anti-Grain Geometry, dragonbox, fast_float, FreeType, HarfBuzz,
+  Highway, ICU, Little CMS, libjpeg-turbo, OpenJPEG, libpng, LLVM libc, simdutf and zlib:
+  licenses/pdfium/licenses.
+
+Qt 6 (Qt6Core, Qt6Gui, Qt6Widgets, Qt6Network, Qt6Svg and the plugins folder)
+  Used under the GNU Lesser General Public License, version 3 (Qt is also available under
+  the GPL and commercial licenses). Copyright (C) The Qt Company Ltd. and other contributors.
+  https://www.qt.io
+  Source: https://download.qt.io/official_releases/qt/ . The libraries here are MSYS2's
+  builds, unmodified: https://packages.msys2.org/base/mingw-w64-qt6-base and
+  https://packages.msys2.org/base/mingw-w64-qt6-svg (each package page links the exact
+  source and build recipe). They are separate DLL files, so they can be replaced with other
+  builds of the same Qt version.
+
+The other libraries are also MSYS2's builds (https://www.msys2.org, UCRT64), unmodified;
+https://packages.msys2.org has each one's source and build recipe.
+
+GCC runtime libraries (libgcc_s_seh-1.dll, libstdc++-6.dll)
+  GPL-3.0-or-later with the GCC Runtime Library Exception. https://gcc.gnu.org
+winpthreads (libwinpthread-1.dll)
+  MIT and BSD-3-Clause. https://www.mingw-w64.org
+HarfBuzz (libharfbuzz-0.dll, libharfbuzz-subset-0.dll)
+  MIT ("Old MIT"). https://harfbuzz.github.io
+FreeType (libfreetype-6.dll)
+  FreeType License (FTL). Portions of this software are copyright (C) The FreeType Project
+  (https://freetype.org). All rights reserved.
+Graphite2 (libgraphite2.dll)
+  LGPL-2.1-or-later (or MPL / GPL). https://graphite.sil.org
+ICU (libicudt, libicuin, libicuuc)
+  Unicode License v3. Copyright (C) Unicode, Inc. https://icu.unicode.org
+  (the license text: licenses/pdfium/licenses/icu.txt)
+GLib (libglib-2.0-0.dll)
+  LGPL-2.1-or-later. https://gitlab.gnome.org/GNOME/glib
+GNU libiconv and gettext runtime (libiconv-2.dll, libintl-8.dll)
+  LGPL-2.1-or-later. https://www.gnu.org/software/libiconv/ and .../gettext/
+PCRE2 (libpcre2-8-0.dll, libpcre2-16-0.dll)
+  BSD-3-Clause with the PCRE2 exception. https://www.pcre.org
+libjpeg-turbo (libjpeg-8.dll)
+  IJG and BSD-3-Clause. This software is based in part on the work of the Independent JPEG
+  Group. https://libjpeg-turbo.org
+libpng (libpng16-16.dll)
+  libpng License version 2. http://www.libpng.org
+zlib (zlib1.dll)
+  zlib License. https://zlib.net
+Zstandard (libzstd.dll)
+  BSD-3-Clause. https://facebook.github.io/zstd/
+Brotli (libbrotlicommon.dll, libbrotlidec.dll)
+  MIT. https://github.com/google/brotli
+bzip2 (libbz2-1.dll)
+  bzip2 License (BSD-style). https://sourceware.org/bzip2/
+libb2 (libb2-1.dll)
+  CC0-1.0. https://www.blake2.net
+double-conversion (libdouble-conversion.dll)
+  BSD-3-Clause. https://github.com/google/double-conversion
+MD4C (libmd4c.dll)
+  MIT. https://github.com/mity/md4c
+
+The exact set of DLLs can differ a little from one PDFEditZD version to the next, as MSYS2's
+packages change.
+
+The Setup program is made with Inno Setup, Copyright (C) 1997-2026 Jordan Russell, portions
+Copyright (C) 2000-2026 Martijn Laan. https://jrsoftware.org/isinfo.php

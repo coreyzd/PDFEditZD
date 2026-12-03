@@ -27,6 +27,7 @@
 #include <QColorDialog>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QDockWidget>
@@ -63,6 +64,7 @@
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidgetAction>
 
@@ -1138,6 +1140,13 @@ void MainWindow::createMenus() {
   });
 
   QMenu* help = menuBar()->addMenu(tr("&Help"));
+  // Where pdfeditzd.log is (beside the settings): the file to send along with a problem report.
+  help->addAction(tr("Open &Log Folder"), this, [this] {
+    const QString dir = QFileInfo(QSettings().fileName()).absolutePath();
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(dir)))
+      statusBar()->showMessage(tr("Couldn't open %1").arg(QDir::toNativeSeparators(dir)), 5000);
+  });
+  help->addSeparator();
   help->addAction(aboutAct_);
 
   // The menus' shortcuts belong to the window too, so they work with the menu bar hidden (full

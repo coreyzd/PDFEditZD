@@ -99,6 +99,17 @@ if(WIN32)
   if(NOT _objdump)
     find_program(_objdump NAMES objdump HINTS "${_ccbin}")
   endif()
+  set(_strip "${CMAKE_STRIP}")
+  if(NOT _strip)
+    find_program(_strip NAMES strip HINTS "${_ccbin}")
+  endif()
+  # The licenses of the libraries that go along (MSYS2 keeps each package's in
+  # share/licenses/<package>; the ones that aren't there are skipped). THIRD-PARTY-NOTICES.txt
+  # names them all.
+  set(_license_packages qt6-base qt6-svg gcc libgcc libstdc++ libwinpthread winpthreads
+      harfbuzz freetype graphite2 icu glib2 libiconv gettext-runtime pcre2 libjpeg-turbo
+      libpng zlib zstd brotli bzip2 libb2 double-conversion md4c)
+  list(JOIN _license_packages "$<SEMICOLON>" _license_packages)
   add_custom_target(deploy
     COMMAND "${CMAKE_COMMAND}"
             "-DOUT=${CMAKE_BINARY_DIR}/deploy/PDFEditZD"
@@ -106,10 +117,30 @@ if(WIN32)
             "-DPLUGINS_DIR=${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}"
             "-DDLL_DIRS=${_pdfium_bin}$<SEMICOLON>${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}$<SEMICOLON>${_ccbin}"
             "-DOBJDUMP=${_objdump}"
-            "-DEXTRA_FILES=${PROJECT_SOURCE_DIR}/LICENSE"
+            "-DEXTRA_FILES=${PROJECT_SOURCE_DIR}/LICENSE$<SEMICOLON>${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES.txt"
             "-DLICENSE_DIRS=${PDFZ_PDFIUM_LICENSES}"
+            "-DLICENSES_ROOT=${QT6_INSTALL_PREFIX}/share/licenses"
+            "-DLICENSE_PACKAGES=${_license_packages}"
+            "-DSTRIP=${_strip}"
             -P "${PROJECT_SOURCE_DIR}/cmake/DeployWindows.cmake"
     DEPENDS pdfeditzd pdfz-info
     COMMENT "Making a self-contained PDFEditZD folder in ${CMAKE_BINARY_DIR}/deploy/PDFEditZD"
     VERBATIM)
+
+  # `cmake --build <build dir> --target installer` makes the deployed folder, then
+  # <build dir>/installer/PDFEditZD-<version>-Setup.exe from it with Inno Setup
+  # (installer/PDFEditZD.iss, cmake/MakeInstaller.cmake). Inno Setup is looked for when the
+  # target runs; PDFZ_ISCC names ISCC.exe if it's somewhere unusual.
+  set(PDFZ_ISCC "" CACHE FILEPATH "Inno Setup's ISCC.exe, for the installer target (found by itself when empty)")
+  add_custom_target(installer
+    COMMAND "${CMAKE_COMMAND}"
+            "-DISS=${PROJECT_SOURCE_DIR}/installer/PDFEditZD.iss"
+            "-DSOURCE_DIR=${CMAKE_BINARY_DIR}/deploy/PDFEditZD"
+            "-DOUT_DIR=${CMAKE_BINARY_DIR}/installer"
+            "-DVERSION=${PROJECT_VERSION}"
+            "-DISCC=${PDFZ_ISCC}"
+            -P "${PROJECT_SOURCE_DIR}/cmake/MakeInstaller.cmake"
+    COMMENT "Making PDFEditZD-${PROJECT_VERSION}-Setup.exe in ${CMAKE_BINARY_DIR}/installer"
+    VERBATIM)
+  add_dependencies(installer deploy)
 endif()

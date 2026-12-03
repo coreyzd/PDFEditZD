@@ -12,7 +12,10 @@
 # Inputs (-D): OUT (the folder to make), EXES (;-list of programs), PLUGINS_DIR (Qt's
 # plugins folder), DLL_DIRS (;-list of folders the DLLs come from), OBJDUMP, EXTRA_FILES
 # (;-list copied next to the programs, e.g. LICENSE), LICENSE_DIRS (;-list of third-party
-# license files or folders, copied into licenses/).
+# license files or folders, copied into licenses/pdfium), LICENSES_ROOT and LICENSE_PACKAGES
+# (MSYS2's share/licenses folder and the ;-list of package folders in it to copy into
+# licenses/: the libraries shipped here), STRIP (the toolchain's strip: the copied programs
+# lose their debugging information, which is most of their size; the build's own keep it).
 cmake_minimum_required(VERSION 3.21)
 # Newer CMake: normalize paths (C:\WINDOWS\system32 -> C:/WINDOWS/system32) before the
 # exclude patterns below; they accept either separator, so this only quiets the warning.
@@ -43,6 +46,27 @@ foreach(f IN LISTS LICENSE_DIRS)
     file(COPY "${f}" DESTINATION "${OUT}/licenses/pdfium")
   endif()
 endforeach()
+set(_licenseCount 0)
+if(LICENSES_ROOT)
+  foreach(pkg IN LISTS LICENSE_PACKAGES)
+    if(IS_DIRECTORY "${LICENSES_ROOT}/${pkg}")
+      file(COPY "${LICENSES_ROOT}/${pkg}" DESTINATION "${OUT}/licenses")
+      math(EXPR _licenseCount "${_licenseCount} + 1")
+    endif()
+  endforeach()
+endif()
+
+# The copies go without debugging information (pdfeditzd.exe: about 70 MB with it). The ones
+# in the build folder keep theirs, for a debugger.
+if(STRIP)
+  foreach(exe IN LISTS EXES)
+    get_filename_component(_name "${exe}" NAME)
+    execute_process(COMMAND "${STRIP}" "${OUT}/${_name}" RESULT_VARIABLE _rc)
+    if(NOT _rc EQUAL 0)
+      message(WARNING "DeployWindows.cmake: ${STRIP} failed on ${_name} (${_rc}); it stays as built")
+    endif()
+  endforeach()
+endif()
 
 # Qt plugins: only the kinds the app uses. Each category folder is copied whole (they're
 # small).
@@ -115,4 +139,4 @@ if(NOT EXISTS "${OUT}/pdfium.dll")
 endif()
 
 list(LENGTH _plugins _pluginCount)
-message(STATUS "PDFEditZD deployed to ${OUT}: ${_count} DLL(s), ${_pluginCount} Qt plugin(s)")
+message(STATUS "PDFEditZD deployed to ${OUT}: ${_count} DLL(s), ${_pluginCount} Qt plugin(s), ${_licenseCount} license folder(s)")

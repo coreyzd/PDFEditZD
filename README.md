@@ -59,10 +59,51 @@ cmake --build build-win --target deploy
 ```
 
 It makes `build-win/deploy/PDFEditZD/`, holding `pdfeditzd.exe`, `pdfium.dll`, the Qt and
-MinGW DLLs, Qt's plugins and the licenses. Copy or zip that folder as it is. To uninstall,
-delete it. Settings are kept in `%APPDATA%\PDFEditZD\PDFEditZD.ini`, and Qt's warnings go to
-`pdfeditzd.log` beside it (started fresh each run), which is the place to look when something
-goes wrong.
+MinGW DLLs, Qt's plugins and the licenses (the programs there are stripped of debugging
+information; the ones in `build-win/bin` keep it). Copy or zip that folder as it is. To
+uninstall, delete it. Settings are kept in `%APPDATA%\PDFEditZD\PDFEditZD.ini`, and Qt's
+warnings go to `pdfeditzd.log` beside it (started fresh each run), which is the place to look
+when something goes wrong: Help > Open Log Folder shows it.
+
+## The Windows installer
+
+For other people's PCs there's a Setup program, made from that folder with
+[Inno Setup](https://jrsoftware.org/isdl.php) (6.3 or later; install it once, for example with
+`winget install JRSoftware.InnoSetup` from PowerShell):
+
+```sh
+cmake --build build-win --target installer
+```
+
+It builds the app, deploys it and makes `build-win/installer/PDFEditZD-<version>-Setup.exe`,
+with its SHA-256 in a `.sha256` file beside it. The script is `installer/PDFEditZD.iss`.
+
+Setup installs for the current user (`%LOCALAPPDATA%\Programs\PDFEditZD`), so it needs no
+administrator; `PDFEditZD-<version>-Setup.exe /ALLUSERS`, run as an administrator, installs
+for everyone on the PC (`C:\Program Files\PDFEditZD`), and `/VERYSILENT /SUPPRESSMSGBOXES`
+installs without showing anything. It adds a Start Menu shortcut, registers PDFEditZD as a
+program that opens PDF files, and is removed from Settings > Apps > Installed apps. A newer
+Setup run over an older version upgrades it. Settings, saved signatures and custom stamps
+(`%APPDATA%\PDFEditZD`) are left alone by upgrades and by uninstalling.
+
+**Making it the default for PDFs.** Windows doesn't let a program make itself the default,
+so the person does it once: Setup's last page offers to open Settings > Default apps at
+PDFEditZD (set `.pdf` there), or right-click any PDF > Open with > Choose another app >
+PDFEditZD > Always.
+
+**"Windows protected your PC".** Setup isn't signed with a code-signing certificate, so
+SmartScreen shows that the first time a downloaded copy is run: More info > Run anyway.
+
+### Releasing a version
+
+1. Set the version in the top `CMakeLists.txt` (`project(PDFEditZD VERSION x.y.z ...)`). The
+   About window, the `.exe`'s properties and Setup all take it from there.
+2. `cmake --build build-win --target installer`, then `ctest --test-dir build-win`.
+3. Try Setup on a PC that doesn't have MSYS2 (or in Windows Sandbox): install, open a PDF from
+   Explorer, print, uninstall.
+4. Commit, then tag it: `git tag v0.1.0` and `git push origin main --tags`.
+5. On GitHub: Releases > Draft a new release, pick the tag, attach
+   `PDFEditZD-<version>-Setup.exe`, and write what changed.
 
 ## Building on Linux
 
@@ -120,7 +161,8 @@ src/icon          the program's icon: PDFEditZD.ico (in the .exe) and an SVG per
                   windows' icon)
 src/tools         pdfz-info
 tests             doctest unit tests for src/core
-cmake             PDFium download/import, Windows deploy script
+cmake             PDFium download/import, Windows deploy script, the installer's build step
+installer         PDFEditZD.iss: the Inno Setup script for the Windows Setup program
 third_party       doctest (MIT)
 ```
 
@@ -242,4 +284,6 @@ Out of scope: requesting e-signatures, Protect, Scan & OCR.
 
 GPL-3.0-only (see `LICENSE`). PDFium is BSD-3-Clause and Apache-2.0 (the pdfium-binaries
 packaging is MIT). Its license and those of its dependencies are shipped in
-`licenses/pdfium/` of a deployed folder. doctest is MIT.
+`licenses/pdfium/` of a deployed folder. The Windows package also holds Qt 6 (LGPL-3.0), the
+GCC runtime and the libraries Qt uses: `THIRD-PARTY-NOTICES.txt` lists them, and their
+license texts go in `licenses/` too. doctest is MIT.
