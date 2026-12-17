@@ -2,12 +2,17 @@
 
 A lightweight PDF viewer and editor for everyday documents, made to replace Adobe Acrobat for
 basic work. It's one program and a few DLLs: no background services, no updater, no tray
-icon, nothing installed or registered.
+icon. It runs from a folder as it is, or from a small Setup program that installs it for one
+user and lists it among the programs that open PDF files.
 
 Built with C++20, Qt 6 Widgets and [PDFium](https://pdfium.googlesource.com/pdfium/) (the PDF
 engine in Chrome). Windows comes first, through MSYS2. It builds on Linux too.
 
-Status: **phase 3 (Edit PDF, a new print dialog, Word and picture import)** done. Export to Word and Excel is planned for a later update.
+Status: **version 0.1.0**, the first release, in everyday use and out for testing since
+December 2026. The three planned phases are done (viewing and page editing; comments, forms,
+Fill & Sign and stamps; Edit PDF, the print dialog, Word and picture import), and so is what
+came after them: Organize Pages, links, side panels, several windows and the Windows
+installer. Export to Word and Excel is planned for a later update.
 
 ## What works
 
@@ -63,7 +68,10 @@ MinGW DLLs, Qt's plugins and the licenses (the programs there are stripped of de
 information; the ones in `build-win/bin` keep it). Copy or zip that folder as it is. To
 uninstall, delete it. Settings are kept in `%APPDATA%\PDFEditZD\PDFEditZD.ini`, and Qt's
 warnings go to `pdfeditzd.log` beside it (started fresh each run), which is the place to look
-when something goes wrong: Help > Open Log Folder shows it.
+when something goes wrong: Help > Open Log Folder shows it. The log also names the printer's
+papers and the one chosen for each page printed, and gets a "Busy while idle" line if the
+program keeps a processor busy while nobody is using it (what it was drawing and which events
+it was handling).
 
 ## The Windows installer
 
@@ -101,7 +109,8 @@ SmartScreen shows that the first time a downloaded copy is run: More info > Run 
 2. `cmake --build build-win --target installer`, then `ctest --test-dir build-win`.
 3. Try Setup on a PC that doesn't have MSYS2 (or in Windows Sandbox): install, open a PDF from
    Explorer, print, uninstall.
-4. Commit, then tag it: `git tag v0.1.0` and `git push origin main --tags`.
+4. Commit, then tag it with the version: `git tag vX.Y.Z` (`v0.1.0` for the first), then
+   `git push origin main --tags`.
 5. On GitHub: Releases > Draft a new release, pick the tag, attach
    `PDFEditZD-<version>-Setup.exe`, and write what changed.
 
@@ -109,7 +118,7 @@ SmartScreen shows that the first time a downloaded copy is run: More info > Run 
 
 ```sh
 # Fedora / Nobara
-sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtsvg-devel
+sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtsvg-devel harfbuzz-devel
 # Ubuntu / Debian
 sudo apt install cmake ninja-build g++ qt6-base-dev qt6-svg-dev libharfbuzz-dev pkg-config
 
@@ -120,14 +129,18 @@ ctest --test-dir build --output-on-failure
 ```
 
 The core library, `pdfz-info` and the tests need only a C++20 compiler, so they build without
-Qt (`-DPDFZ_BUILD_APP=OFF`).
+Qt (`-DPDFZ_BUILD_APP=OFF`). HarfBuzz is optional: without its subsetter, Edit PDF embeds whole
+font files (CMake says so). `-DPDFZ_SANITIZE=ON` builds with the address and undefined-behavior
+sanitizers. Under KDE Plasma's global menu, the Fill & Sign menu's name is written with a
+full-width ampersand, because the panel shows a plain one doubled.
 
 ## pdfz-info
 
 A command-line view of what the core library sees, handy for checking a problem file:
 
 ```sh
-pdfz-info file.pdf                          # version, metadata, page sizes
+pdfz-info file.pdf                          # version, metadata, and for each page its size,
+                                            # comments, form fields and links
 pdfz-info file.pdf --render 3 page3.bmp --dpi 150
 pdfz-info file.pdf --password secret
 ```
@@ -137,11 +150,13 @@ pdfz-info file.pdf --password secret
 ```
 src/core          pdfz: PDFium behind a small thread-safe C++ API, with no Qt
                   (Engine; Document: open, render, page edits, save; EditHistory: undo
-                  snapshots; PageText: characters and their boxes, hit-testing, selection;
+                  snapshots; compact: what's left out of, and added to, a file as it's
+                  saved; PageText: characters and their boxes, hit-testing, selection;
                   annotations: comments, markups and stamps; forms: form fields;
                   content + objects: the page's own text, pictures and shapes, for
                   Edit PDF (editing, draw order, copy and paste) and as shapes for stamps;
-                  outline: bookmarks, attached files and layers; geometry: the page frames)
+                  outline: bookmarks, attached files and layers; links: link annotations
+                  and addresses in the text; geometry: the page frames)
 src/app           the Qt 6 app: MainWindow (menus, toolbars, tabs), DocumentTab (one open
                   document), DocumentView (tiled continuous view, selection, the markup
                   tools), PageRenderer (worker thread + image caches), ThumbnailPanel (drag
@@ -154,8 +169,10 @@ src/app           the Qt 6 app: MainWindow (menus, toolbars, tabs), DocumentTab 
                   Printing (the print dialog) + PrintBackend + WinPrint (Windows printing
                   through the driver: paper sizes and trays per page), OfficeImport (Word
                   documents and pictures as pages), SidePanels (bookmarks, attachments,
-                  layers), DocumentTabs (tabs dragged into windows of their own),
+                  layers), Links (the link cache, the Security Warning, remembered
+                  sites), DocumentTabs (tabs dragged into windows of their own),
                   SingleInstance (a second start hands its files to the running copy),
+                  ActivityMonitor (the log's "Busy while idle" report),
                   pdfeditzd.rc.in (the .exe's icon and version information)
 src/icon          the program's icon: PDFEditZD.ico (in the .exe) and an SVG per size (the
                   windows' icon)
@@ -274,7 +291,11 @@ oldest first.
    picture), stamps, extract and split pages.~~ Done.
 3. ~~**Phase 3:** Edit PDF (text and pictures), a print dialog like Acrobat's with paper and
    tray by page size, and Word documents and pictures in Insert Pages from File.~~ Done.
-4. **Later:** export to Word and Excel. This is a layout-analysis problem: rebuilding
+4. ~~**After phase 3:** vector stamps and signatures, copy and paste of comments and stamps,
+   text callouts, one running copy with tabs that drag into windows, the side panel
+   (bookmarks, attachments, layers), Organize Pages, links with a security warning, and the
+   Windows installer (version 0.1.0).~~ Done.
+5. **Later:** export to Word and Excel. This is a layout-analysis problem: rebuilding
    paragraphs and tables from positioned text. It will be a separate module, and good results
    are expected on simple documents.
 
