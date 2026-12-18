@@ -73,3 +73,7 @@ packages change.
 
 The Setup program is made with Inno Setup, Copyright (C) 1997-2026 Jordan Russell, portions
 Copyright (C) 2000-2026 Martijn Laan. https://jrsoftware.org/isinfo.php
+
+Material Symbols (the rotate and delete icons, built into pdfeditzd.exe; src/icon in the source)
+  Apache-2.0. Copyright Google LLC. https://fonts.google.com/icons
+  Source: https://github.com/google/material-design-icons

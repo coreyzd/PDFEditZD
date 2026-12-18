@@ -27,7 +27,8 @@ namespace {
 constexpr int kMargin = 24;      // round the grid
 constexpr int kColumnRoom = 84;  // a column is this much wider than a thumbnail: the gaps
 constexpr int kGapHit = 10;      // how near a gap's line the mouse inserts there
-constexpr int kButton = 26;      // the hover buttons
+constexpr int kButton = 32;      // the hover buttons
+constexpr int kButtonIcon = 24;  // the icon in one
 constexpr int kTopPad = 12;      // above a thumbnail, in its row
 const QColor kInsertColor(0x2D, 0x7F, 0xF9);
 
@@ -62,11 +63,15 @@ int PageGrid::pageCount() const {
 
 void PageGrid::documentChanged() {
   const int n = pageCount();
+  if (n != int(selected_.size())) pinPage_ = -1;  // pages came or went: not that page any more
   selected_.resize(std::size_t(n), 0);
   current_ = std::clamp(current_, 0, std::max(0, n - 1));
   anchor_ = std::clamp(anchor_, 0, std::max(0, n - 1));
   hoverPage_ = hoverControl_ = hoverInsert_ = -1;
   relayout();
+  // What's under the mouse now, without waiting for it to move: a page that was turned keeps
+  // its buttons showing, to be clicked again.
+  if (!dragging_ && isVisible() && viewport()->underMouse()) updateHover(viewport()->mapFromGlobal(QCursor::pos()));
   viewport()->update();
 }
 
@@ -75,6 +80,7 @@ void PageGrid::pagesChanged() { viewport()->update(); }
 void PageGrid::setThumbnailSize(int px) {
   px = std::clamp(px, kMinSize, kMaxSize);
   if (px == box_) return;
+  pinPage_ = -1;
   const int keep = current_;
   box_ = px;
   QSettings().setValue("organize/thumbnailSize", px);
@@ -118,8 +124,10 @@ QRectF PageGrid::cellHighlight(int page) const {
 }
 
 QRectF PageGrid::controlsRect(int page) const {
+  const QSizeF size(kButton, 3.0 * kButton + 4);
+  if (page == pinPage_) return {boxRect(page).topLeft() + pinOffset_, size};  // kept where they were clicked
   const QRectF img = imageRect(page);
-  return {img.right() + 4, img.top() + 2, double(kButton), 3.0 * kButton + 4};
+  return {QPointF(img.right() + 4, img.top() + 2), size};
 }
 
 QRectF PageGrid::controlRect(int page, int which) const {
@@ -238,6 +246,7 @@ void PageGrid::ensureVisible(int page) {
 
 void PageGrid::resizeEvent(QResizeEvent* e) {
   QAbstractScrollArea::resizeEvent(e);
+  pinPage_ = -1;
   relayout();
 }
 
@@ -298,7 +307,8 @@ void PageGrid::paintEvent(QPaintEvent*) {
         p.setBrush(QColor(255, 255, 255, 50));
         p.drawRoundedRect(r.adjusted(2, 1, -2, -1), 4, 4);
       }
-      controlIcons_[i].paint(&p, r.adjusted(4, 4, -4, -4).toRect());
+      const double pad = (kButton - kButtonIcon) / 2.0;
+      controlIcons_[i].paint(&p, r.adjusted(pad, pad, -pad, -pad).toRect());
     }
   }
 
@@ -344,7 +354,10 @@ void PageGrid::paintEvent(QPaintEvent*) {
 }
 
 void PageGrid::setHover(int page, int control, int insert, const QRectF& line) {
-  if (page == hoverPage_ && control == hoverControl_ && insert == hoverInsert_ && line == hoverLine_) return;
+  // Buttons kept in place after a click go back to their page's side once the mouse is off them.
+  const bool unpinned = pinPage_ >= 0 && page != pinPage_;
+  if (unpinned) pinPage_ = -1;
+  if (!unpinned && page == hoverPage_ && control == hoverControl_ && insert == hoverInsert_ && line == hoverLine_) return;
   hoverPage_ = page;
   hoverControl_ = control;
   hoverInsert_ = insert;
@@ -356,6 +369,17 @@ void PageGrid::setHover(int page, int control, int insert, const QRectF& line) {
 void PageGrid::updateHover(QPointF pos) {
   if (!viewport()->rect().contains(pos.toPoint())) {
     setHover(-1, -1, -1, {});
+    return;
+  }
+  if (pinPage_ >= 0 && (pinPage_ >= pageCount() || !controlsRect(pinPage_).contains(pos))) {
+    pinPage_ = -1;  // the mouse left the buttons that were kept in place
+    viewport()->update();
+  }
+  // On a page's buttons, the buttons count: before the line between pages, which they can
+  // reach beside a wide page, and wherever they were kept after a click.
+  const int shown = pinPage_ >= 0 ? pinPage_ : hoverPage_;
+  if (shown >= 0 && shown < pageCount() && controlsRect(shown).contains(pos)) {
+    setHover(shown, controlAt(shown, pos), -1, {});
     return;
   }
   QRectF line;
@@ -373,14 +397,22 @@ void PageGrid::mousePressEvent(QMouseEvent* e) {
     emit insertRequested(hoverInsert_, viewport()->mapToGlobal(pos.toPoint()));
     return;
   }
-  const int page = pageAt(pos);
-  if (page >= 0 && hoverControl_ >= 0) {  // a hover button: for that page
+  if (hoverPage_ >= 0 && hoverControl_ >= 0) {  // a hover button: for that page
+    const int page = hoverPage_;
     const std::vector<int> one{page};
     const int which = hoverControl_;
-    if (which == 2) emit deleteRequested(one);
-    else emit rotateRequested(one, which == 0 ? -90 : 90);
+    if (which == 2) {
+      emit deleteRequested(one);
+    } else {
+      // The page's shape changes when it's turned, and the buttons sit beside the page: they
+      // stay where they are until the mouse leaves them, so they can be clicked again and again.
+      pinOffset_ = controlsRect(page).topLeft() - boxRect(page).topLeft();
+      pinPage_ = page;
+      emit rotateRequested(one, which == 0 ? -90 : 90);
+    }
     return;
   }
+  const int page = pageAt(pos);
   if (page < 0) {  // the space between: nothing selected but the current page stays
     std::fill(selected_.begin(), selected_.end(), 0);
     viewport()->update();
@@ -474,10 +506,13 @@ void PageGrid::mouseReleaseEvent(QMouseEvent* e) {
 }
 
 void PageGrid::mouseDoubleClickEvent(QMouseEvent* e) {
+  if (e->button() != Qt::LeftButton) return;
+  updateHover(e->position());
+  // The second of two quick clicks on a hover button is another click on it (Qt sends it here,
+  // not to mousePressEvent): turning a page twice takes two quick clicks.
+  if (hoverControl_ >= 0) return mousePressEvent(e);
   const int page = pageAt(e->position());
-  if (e->button() == Qt::LeftButton && page >= 0 && controlAt(page, e->position()) < 0 &&
-      insertionAt(e->position(), nullptr) < 0)
-    emit pageOpened(page);
+  if (page >= 0 && hoverInsert_ < 0) emit pageOpened(page);
 }
 
 void PageGrid::wheelEvent(QWheelEvent* e) {

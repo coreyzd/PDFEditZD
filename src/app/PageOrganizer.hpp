@@ -107,6 +107,10 @@ private:
   int anchor_ = 0;  // where Shift+click selects from
   int hoverPage_ = -1, hoverControl_ = -1, hoverInsert_ = -1;
   QRectF hoverLine_;
+  // After a click on a rotate button, that page's buttons stay where they are (the page's new
+  // shape would move them) until the mouse leaves them: `pinOffset_` from the page's box.
+  int pinPage_ = -1;
+  QPointF pinOffset_;
   // Dragging pages.
   int pressPage_ = -1;
   QPoint pressPos_;

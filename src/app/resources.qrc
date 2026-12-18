@@ -6,5 +6,8 @@
     <file alias="PDFEditZD-32.svg">../icon/PDFEditZD-32.svg</file>
     <file alias="PDFEditZD-48.svg">../icon/PDFEditZD-48.svg</file>
     <file alias="PDFEditZD-64.svg">../icon/PDFEditZD-64.svg</file>
+    <file alias="rotate-left.svg">../icon/rotate-left.svg</file>
+    <file alias="rotate-right.svg">../icon/rotate-right.svg</file>
+    <file alias="delete.svg">../icon/delete.svg</file>
   </qresource>
 </RCC>

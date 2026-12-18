@@ -5,6 +5,7 @@
 #include <QPainterPath>
 #include <QPalette>
 #include <QPixmap>
+#include <QSvgRenderer>
 
 #include <QImage>
 
@@ -358,42 +359,38 @@ QIcon alignIcon(int align, const QPalette& palette) {
   });
 }
 
-QIcon rotateIcon(bool clockwise, const QPalette& palette) {
-  return drawnIcon(palette, 20, [&](QPainter& p, const QColor& ink, bool) {
-    // A three-quarter arc with an arrowhead, mirrored for the other way.
-    if (!clockwise) {
-      p.translate(20, 0);
-      p.scale(-1, 1);
+namespace {
+
+// An icon from one of the SVG files in the resources (src/icon), in the palette's text color
+// whatever color the file has, so it suits light and dark modes like the drawn ones. Made at
+// several scales, so it stays sharp on scaled screens.
+QIcon svgIcon(const QString& file, const QPalette& palette) {
+  constexpr int size = 24;  // the files are drawn on a 24 x 24 grid
+  QSvgRenderer svg(file);
+  QIcon icon;
+  for (qreal dpr : {1.0, 1.25, 1.5, 2.0, 3.0})
+    for (auto [mode, group] : {std::pair{QIcon::Normal, QPalette::Active}, std::pair{QIcon::Disabled, QPalette::Disabled}}) {
+      QPixmap pm(int(std::lround(size * dpr)), int(std::lround(size * dpr)));
+      pm.setDevicePixelRatio(dpr);
+      pm.fill(Qt::transparent);
+      QPainter p(&pm);
+      p.setRenderHint(QPainter::Antialiasing);
+      svg.render(&p, QRectF(0, 0, size, size));
+      p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+      p.fillRect(QRectF(0, 0, size, size), palette.color(group, QPalette::ButtonText));
+      p.end();
+      icon.addPixmap(pm, mode);
     }
-    p.setPen(QPen(ink, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.setBrush(Qt::NoBrush);
-    p.drawArc(QRectF(4, 4, 12, 12), 90 * 16, -270 * 16);
-    QPainterPath head;
-    head.moveTo(10, 1.5);
-    head.lineTo(13.5, 4);
-    head.lineTo(10, 6.5);
-    p.drawPath(head);
-  });
+  return icon;
 }
 
-QIcon trashIcon(const QPalette& palette) {
-  return drawnIcon(palette, 20, [&](QPainter& p, const QColor& ink, bool) {
-    p.setPen(QPen(ink, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.setBrush(Qt::NoBrush);
-    p.drawLine(QPointF(3.5, 5), QPointF(16.5, 5));        // the lid
-    p.drawLine(QPointF(8, 5), QPointF(8.5, 2.75));
-    p.drawLine(QPointF(8.5, 2.75), QPointF(11.5, 2.75));  // its handle
-    p.drawLine(QPointF(11.5, 2.75), QPointF(12, 5));
-    QPainterPath can;
-    can.moveTo(5, 5);
-    can.lineTo(6, 17.5);
-    can.lineTo(14, 17.5);
-    can.lineTo(15, 5);
-    p.drawPath(can);
-    p.drawLine(QPointF(8.5, 8), QPointF(8.75, 14.5));
-    p.drawLine(QPointF(11.5, 8), QPointF(11.25, 14.5));
-  });
+}  // namespace
+
+QIcon rotateIcon(bool clockwise, const QPalette& palette) {
+  return svgIcon(clockwise ? QStringLiteral(":/icon/rotate-right.svg") : QStringLiteral(":/icon/rotate-left.svg"), palette);
 }
+
+QIcon trashIcon(const QPalette& palette) { return svgIcon(QStringLiteral(":/icon/delete.svg"), palette); }
 
 QIcon organizePagesIcon(const QPalette& palette) {
   return drawnIcon(palette, 20, [&](QPainter& p, const QColor& ink, bool) {

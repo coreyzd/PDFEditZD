@@ -931,9 +931,9 @@ void MainWindow::createActions() {
   strikeSelAct_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_X));
   connect(strikeSelAct_, &QAction::triggered, this, [this] { markupSelection(MarkupTool::StrikeOut); });
 
-  // Drawn icons where the icon theme has none (Organize Pages shows these three as icons).
-  auto orDrawn = [](QIcon icon, const QIcon& drawn) { return icon.isNull() || icon.availableSizes().isEmpty() ? drawn : icon; };
-  deletePagesAct_ = new QAction(orDrawn(themeIcon("edit-delete"), trashIcon(palette())), tr("&Delete Pages"), this);
+  // Delete and the two rotates have the program's own icons (not the icon theme's): the same
+  // ones in the Pages menu, Organize Pages' toolbar and its hover buttons.
+  deletePagesAct_ = new QAction(trashIcon(palette()), tr("&Delete Pages"), this);
   deletePagesAct_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D));
   connect(deletePagesAct_, &QAction::triggered, this, &MainWindow::deletePages);
   extractAct_ = new QAction(tr("&Extract Pages…"), this);
@@ -953,11 +953,10 @@ void MainWindow::createActions() {
   organizeCloseAct_ = new QAction(tr("Close"), this);
   organizeCloseAct_->setToolTip(tr("Back to the pages"));
   connect(organizeCloseAct_, &QAction::triggered, this, [this] { organizeAct_->setChecked(false); });
-  rotateCwAct_ = new QAction(orDrawn(themeIcon("object-rotate-right"), rotateIcon(true, palette())), tr("Rotate &Clockwise"), this);
+  rotateCwAct_ = new QAction(rotateIcon(true, palette()), tr("Rotate &Clockwise"), this);
   rotateCwAct_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R));
   connect(rotateCwAct_, &QAction::triggered, this, [this] { rotatePages(90); });
-  rotateCcwAct_ = new QAction(orDrawn(themeIcon("object-rotate-left"), rotateIcon(false, palette())),
-                              tr("Rotate Counterclock&wise"), this);
+  rotateCcwAct_ = new QAction(rotateIcon(false, palette()), tr("Rotate Counterclock&wise"), this);
   rotateCcwAct_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_L));
   connect(rotateCcwAct_, &QAction::triggered, this, [this] { rotatePages(-90); });
 

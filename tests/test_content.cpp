@@ -5,6 +5,7 @@
 #include "core/document.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <mutex>
@@ -549,7 +550,9 @@ TEST_CASE("two embedded fonts of the same name stay apart when the page is writt
   // (or saving) text came out in another subset's glyphs, garbled. Here: the same font file
   // twice, the second a little different, as two edits' subsets are.
   std::vector<std::uint8_t> file;
-  for (const char* path : {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+  // (PDFZ_TEST_FONT names another font file to try.)
+  const char* envFont = std::getenv("PDFZ_TEST_FONT");
+  for (const char* path : {envFont ? envFont : "", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
                            "C:/Windows/Fonts/arial.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf"}) {
     std::ifstream in(path, std::ios::binary);
@@ -578,6 +581,21 @@ TEST_CASE("two embedded fonts of the same name stay apart when the page is writt
   auto again = reopen(*doc);
   std::string all;
   for (const ContentBlock& b : again->contentBlocks(0)) all += b.text + "\n";
+  // The whole font file is embedded here (the program embeds only the characters used). In
+  // Arial the space and the no-break space are one glyph, and PDFium reads that glyph back as
+  // the no-break space (and then adds a space of its own after it): "First\u00A0 words". It's
+  // the letters that must not be garbled, so any run of spaces counts as one.
+  {
+    std::string plain;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+      const bool nbsp = all.compare(i, 2, "\xC2\xA0") == 0;
+      if (nbsp) ++i;
+      if (!nbsp && all[i] != ' ') plain += all[i];
+      else if (plain.empty() || plain.back() != ' ') plain += ' ';
+    }
+    all = plain;
+  }
+  INFO("blocks: " << all);
   CHECK(all.find("First words") != std::string::npos);
   CHECK(all.find("Second words") != std::string::npos);
   // Two fonts, by two names (each tagged as a subset: "ABCDEF+DejaVuSans").
